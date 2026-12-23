@@ -565,6 +565,20 @@ pub fn is_enabled(key: &str) -> bool {
     read_render(|map| map.is_enabled(key)).unwrap_or(false)
 }
 
+/// Whether any agent cursor is on screen right now. Ended sessions leave the
+/// map and idle cursors fade to zero, so both turn this off.
+pub(crate) fn any_agent_cursor_visible() -> bool {
+    read_render(|map| {
+        map.cursors.values().any(|rs| {
+            rs.live.load(std::sync::atomic::Ordering::Acquire)
+                && rs.core.cfg.enabled
+                && rs.core.is_revealed()
+                && rs.core.idle_alpha > 0.01
+        })
+    })
+    .unwrap_or(false)
+}
+
 /// Truthful render acknowledgement for lifecycle inspection. Unlike
 /// [`is_enabled`], this checks the exact session key and never falls back to
 /// the seeded default cursor.

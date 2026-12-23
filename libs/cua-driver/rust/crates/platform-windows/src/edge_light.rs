@@ -9,8 +9,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-/// How long the light stays after the last action.
-const LINGER_MS: u64 = 15_000;
+/// How long a fresh action keeps the light on before its cursor is drawn.
+const GRACE_MS: u64 = 600;
 const FADE_MS: f32 = 320.0;
 const FRAME: Duration = Duration::from_millis(33);
 
@@ -47,7 +47,8 @@ fn run() {
     loop {
         let last = LAST_ACTION_MS.load(Ordering::Relaxed);
         let working = last != 0
-            && now_ms().saturating_sub(last) < LINGER_MS
+            // The grace period covers the gap before the first frame.
+            && (crate::overlay::any_agent_cursor_visible() || now_ms().saturating_sub(last) < GRACE_MS)
             && cursor_overlay::palette::edge_light_enabled();
         let step = FRAME.as_millis() as f32 / FADE_MS;
         presence = if working {

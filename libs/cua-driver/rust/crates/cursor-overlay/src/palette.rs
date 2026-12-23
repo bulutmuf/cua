@@ -95,7 +95,7 @@ struct Cache {
 
 static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
 
-/// The palette to paint with now. Looks at the file at most once a second.
+/// The palette to paint with now. Looks at the file at most five times a second.
 pub fn active() -> Palette {
     let cache = CACHE.get_or_init(|| {
         Mutex::new(Cache {
@@ -107,7 +107,7 @@ pub fn active() -> Palette {
     });
     let mut cache = cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     // Unit tests must not depend on the developer's own config.
-    if cfg!(test) || cache.checked.is_some_and(|at| at.elapsed().as_secs() < 1) {
+    if cfg!(test) || cache.checked.is_some_and(|at| at.elapsed().as_millis() < 200) {
         return cache.palette;
     }
     cache.checked = Some(Instant::now());
