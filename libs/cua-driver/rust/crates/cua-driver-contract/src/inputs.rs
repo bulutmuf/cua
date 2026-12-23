@@ -495,6 +495,11 @@ pub struct SetAgentCursorBadgeInput {
     /// hover reveals; `true` shows it again with a fresh reveal. The cursor and its delivery
     /// and target chips still show. The session's name is unchanged.
     pub show_session_label: bool,
+    /// One short sentence shown in a card under the cursor, such as what the
+    /// agent is doing. At most 90 characters. An empty string removes it;
+    /// omit to leave it unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
 }
 
 impl ToolInput for SetAgentCursorBadgeInput {

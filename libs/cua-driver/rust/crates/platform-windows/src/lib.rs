@@ -29,6 +29,7 @@ use cua_driver_core::tool::ToolRegistry;
 #[cfg(any(target_os = "windows", test))]
 mod cmdline_quote;
 pub mod diagnostics;
+mod edge_light;
 #[cfg(target_os = "windows")]
 pub mod dpi;
 #[cfg(any(target_os = "windows", test))]

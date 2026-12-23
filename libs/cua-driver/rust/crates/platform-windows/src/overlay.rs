@@ -470,6 +470,15 @@ pub fn send_command(key: CursorKey, cmd: OverlayCommand) {
     if !draws_cursor(&key) {
         return;
     }
+    if matches!(
+        cmd,
+        OverlayCommand::MoveTo { .. }
+            | OverlayCommand::ClickPulse { .. }
+            | OverlayCommand::BeginAction { .. }
+            | OverlayCommand::SetMessage(Some(_))
+    ) {
+        crate::edge_light::touch();
+    }
     if let Some(tx) = CMD_TX.get() {
         let _ = tx.try_send(OverlayMsg::Cmd(KeyedOverlayCommand { key, cmd }));
         wake_overlay();
@@ -1173,7 +1182,30 @@ fn cursor_dirty_rect(
     let effect = core
         .effect_bounds_with_scale(scale)
         .and_then(|rect| effect_dirty_rect(rect, virt_x, virt_y, w, h));
-    DirtyRect::union(DirtyRect::union(cursor, badge), effect)
+    let card = core
+        .card_layout(
+            (
+                (ax - f64::from(virt_x)) as f32,
+                (ay - f64::from(virt_y)) as f32,
+            ),
+            scale,
+            Some((w as f32, h as f32)),
+        )
+        .and_then(|layout| {
+            let bleed = cursor_overlay::message_card::CARD_BLEED * scale;
+            let r = layout.rect;
+            DirtyRect {
+                x0: (r.left() - bleed).floor() as i32,
+                y0: (r.top() - bleed).floor() as i32,
+                x1: (r.right() + bleed).ceil() as i32,
+                y1: (r.bottom() + bleed).ceil() as i32,
+            }
+            .clamped(w, h)
+        });
+    DirtyRect::union(
+        DirtyRect::union(DirtyRect::union(cursor, badge), effect),
+        card,
+    )
 }
 
 /// Convert a global `[x, y, w, h]` effect rect to a clamped window-local

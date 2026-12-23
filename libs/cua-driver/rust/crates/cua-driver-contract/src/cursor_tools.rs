@@ -33,7 +33,7 @@ pub fn contracts() -> Vec<ToolContract> {
         ),
         contract::<SetAgentCursorBadgeInput, SetAgentCursorBadgeOutput>(
             "set_agent_cursor_badge",
-            "Show or hide the session label text beneath a session's cursor.",
+            "Show or hide the session label beneath a session's cursor, or hang a one-sentence note there with `message`.",
             &["agent_cursor.set_badge"],
             false,
         ),

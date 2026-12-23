@@ -192,6 +192,12 @@ impl Tool for SetAgentCursorBadgeTool {
             session.clone(),
             cursor_overlay::OverlayCommand::SetSessionLabelVisible(show_session_label),
         );
+        if let Some(message) = args.get("message").and_then(Value::as_str) {
+            crate::overlay::send_command(
+                session.clone(),
+                cursor_overlay::OverlayCommand::SetMessage(Some(message.to_owned())),
+            );
+        }
         ToolResult::text(format!(
             "Agent cursor session label for session '{session}' {}.",
             if show_session_label {

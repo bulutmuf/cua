@@ -14,6 +14,9 @@
 
 pub mod badge_glyphs;
 pub mod badge_mode;
+pub mod edge_light;
+pub mod message_card;
+pub mod palette;
 pub mod capture_exclusion;
 pub mod capture_utils;
 pub mod cursor_options;
@@ -412,6 +415,8 @@ pub enum OverlayCommand {
     },
     /// Set the sanitized public label shown beneath this cursor.
     SetSessionLabel(String),
+    /// Show a short note under the cursor; `None` removes it.
+    SetMessage(Option<String>),
     /// Show or hide the session label text in this cursor's badge. The
     /// label, the cursor and the delivery/target chips are unaffected.
     SetSessionLabelVisible(bool),

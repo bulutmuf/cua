@@ -180,6 +180,10 @@ pub struct RenderStateCore {
     pub pinned_wid: Option<u64>,
     /// Sanitized caller-facing label painted below the cursor.
     pub session_label: Option<String>,
+    /// The note under the cursor, kept while it fades out.
+    pub message: Option<String>,
+    pub message_visible: bool,
+    pub message_t: f64,
     /// Whether the badge may paint [`Self::session_label`]. Hiding it keeps
     /// the label itself, the cursor and the delivery/target chips.
     pub show_session_label: bool,
@@ -268,6 +272,9 @@ impl RenderStateCore {
             pinned_wid: None,
             pinned_target_off_workspace: false,
             session_label: None,
+            message: None,
+            message_visible: false,
+            message_t: 0.0,
             show_session_label: true,
             session_badge_secs: SESSION_BADGE_HOLD_SECS + SESSION_BADGE_FADE_SECS,
             session_badge_hovered: false,
@@ -552,6 +559,7 @@ impl RenderStateCore {
             || self.click_t.is_some()
             || self.click_age.is_some()
             || self.session_badge_needs_frame_tick()
+            || self.card_fading()
             || self.has_resting_motion()
             || self.idle_fade_in_progress()
     }
@@ -573,6 +581,38 @@ impl RenderStateCore {
         let remaining = self.motion.idle_hide_ms / 1000.0 - self.idle_secs;
         (remaining.is_finite() && remaining > 0.0)
             .then(|| std::time::Duration::from_secs_f64(remaining))
+    }
+
+    fn card_fading(&self) -> bool {
+        self.message.is_some() && (!self.message_visible || self.message_t < 1.0)
+    }
+
+    fn tick_card(&mut self, dt: f64) {
+        let step = dt.max(0.0) / crate::message_card::CARD_FADE_SECS;
+        if self.message_visible {
+            self.message_t = (self.message_t + step).min(1.0);
+        } else {
+            self.message_t = (self.message_t - step).max(0.0);
+            if self.message_t == 0.0 {
+                self.message = None;
+            }
+        }
+    }
+
+    /// Where the note paints for an anchor in surface pixels.
+    pub fn card_layout(
+        &self,
+        anchor: (f32, f32),
+        scale: f32,
+        clip: Option<(f32, f32)>,
+    ) -> Option<crate::message_card::CardLayout> {
+        crate::message_card::card_layout(
+            self.message.as_deref()?,
+            anchor,
+            scale,
+            self.message_t as f32,
+            clip,
+        )
     }
 
     fn reveal_session_badge(&mut self) {
@@ -958,6 +998,7 @@ impl RenderStateCore {
                 .min(SESSION_BADGE_HOLD_SECS + SESSION_BADGE_FADE_SECS);
         }
         self.tick_minimal_badge(dt);
+        self.tick_card(dt);
         // The idle clock and fade curve are the shared agent cursor contract
         // (`cua_driver_core::agent_cursor`); this only feeds it frame deltas.
         let idle_hide_ms = self.motion.idle_hide_ms;
@@ -1263,6 +1304,24 @@ impl RenderStateCore {
                     self.session_label = session_label;
                     self.session_badge_secs = 0.0;
                 }
+                true
+            }
+            OverlayCommand::SetMessage(message) => {
+                match message
+                    .as_deref()
+                    .and_then(crate::message_card::sanitize_message)
+                {
+                    Some(text) => {
+                        if self.message.as_deref() != Some(text.as_str()) {
+                            self.message_t = 0.0;
+                        }
+                        self.message = Some(text);
+                        self.message_visible = true;
+                    }
+                    None => self.message_visible = false,
+                }
+                self.idle_secs = 0.0;
+                self.idle_alpha = 1.0;
                 true
             }
             OverlayCommand::SetSessionLabelVisible(show) => {
@@ -1662,7 +1721,11 @@ pub fn paint_cursor_with_scales(
     let alpha_scale = core.idle_alpha as f32;
 
     let effects = core.effect_frame();
-    let effect_rgb = effect_rgb(crate::session_fill_rgba(&core.cfg.cursor_id));
+    let palette = crate::palette::active();
+    let [r, g, b] = palette.surface;
+    let body_fill = [r, g, b, 255];
+    let [r, g, b] = palette.accent;
+    let effect_rgb = effect_rgb([r, g, b, 255]);
     let to_px = |x: f64, y: f64| {
         (
             ((x - origin_x) * cs64) as f32,
@@ -1681,7 +1744,7 @@ pub fn paint_cursor_with_scales(
             cx as f32,
             cy as f32,
             crate::cursor_pose::HALO_RADIUS_PT * vs,
-            crate::cursor_pose::halo_rgb(core.theme.as_deref(), &core.cfg.cursor_id),
+            palette.accent,
             crate::cursor_pose::HALO_PEAK_ALPHA * alpha_scale,
         );
     }
@@ -1703,7 +1766,7 @@ pub fn paint_cursor_with_scales(
     };
     if let Some(theme) = core.theme.as_deref() {
         let tint = (theme.id == crate::DEFAULT_THEME_ID)
-            .then(|| crate::session_fill_rgba(&core.cfg.cursor_id));
+            .then_some(body_fill);
         crate::paint_compiled_theme_with_float(
             pm,
             theme,
@@ -1729,11 +1792,17 @@ pub fn paint_cursor_with_scales(
             heading as f32,
             art_scale,
             alpha_scale,
-            crate::session_fill_rgba(&core.cfg.cursor_id),
+            body_fill,
         );
     }
     paint_effects_over(pm, &effects, effect_rgb, f64::from(alpha_scale), &to_px, vs);
 
+    let surface = (pm.width() as f32, pm.height() as f32);
+    if let Some(card) = core.card_layout((px as f32, py as f32), vs, Some(surface)) {
+        // The note replaces the badge so the two never stack.
+        crate::message_card::paint_card(pm, &card, palette, core.message_t as f32 * alpha_scale);
+        return;
+    }
     if !show_badge {
         return;
     }
