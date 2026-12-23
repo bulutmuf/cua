@@ -223,6 +223,19 @@ async fn a_refusal_in_a_script_carries_the_drivers_recovery_hint() {
 }
 
 #[tokio::test]
+async fn a_script_can_parse_visual_regions_from_a_capture() {
+    let harness = Harness::new();
+    let result = harness
+        .run("await cua.call('parse_visual_regions', {capture_id: 'capture_1'});\nreturn 'ok';")
+        .await;
+    assert_ne!(result.is_error, Some(true), "{}", text(&result));
+    assert_eq!(
+        harness.calls("parse_visual_regions")[0]["capture_id"],
+        "capture_1"
+    );
+}
+
+#[tokio::test]
 async fn a_script_can_catch_a_failed_call_and_carry_on() {
     let harness = Harness::new();
     let result = harness

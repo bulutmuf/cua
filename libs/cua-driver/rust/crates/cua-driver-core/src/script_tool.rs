@@ -74,6 +74,7 @@ const READ_TOOLS: &[&str] = &[
     "get_window_state",
     "verify_state",
     "zoom",
+    "parse_visual_regions",
 ];
 
 /// Whether the tool is offered: yes, unless the person running the driver
@@ -170,7 +171,7 @@ impl Tool for RunScriptTool {
                 hotkey(keys), scroll(t,direction,amount?), setValue(t,value), drag([x,y],[x,y]) or \
                 zoom([x1,y1,x2,y2]). Target `t` can be {role,name,nth?} (fresh lookup, 3 s), an element \
                 token, a row from app.getState() or window pixels [x,y]. `cua.call(tool,args)` runs \
-                allowed driver tools.\n\
+                allowed driver tools, including parse_visual_regions on a getState() capture_id.\n\
                 \n\
                 Returns the value, console output and call log. Errors include the line, call and reason. \
                 Heap limit 32 MiB.\n\
